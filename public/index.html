@@ -100,6 +100,7 @@ main{max-width:1320px;margin:0 auto;padding:22px max(3vw,14px) 60px}
 .qi.on{background:var(--impbg);font-weight:600}.dot{width:11px;height:11px;flex:none;border-radius:50%;border:2px solid var(--mut)}.dot.s{background:var(--imp);border-color:var(--imp)}
 .qi span{flex:1;font-size:13px}.qi small{font-size:11px;color:var(--mut)}
 .bar{height:6px;border-radius:999px;background:var(--line2);overflow:hidden;margin:6px 0 10px}.bar div{height:100%;background:var(--imp);transition:width .3s}
+.pbar{height:10px;border-radius:999px;background:var(--line2);overflow:hidden;margin:10px 0 6px}.pbar div{height:100%;width:0;background:linear-gradient(90deg,var(--imp),var(--fin));transition:width .5s ease}
 .thread{flex:999 1 460px;padding:0}.thread .hd{padding:18px 20px;border-bottom:1px solid var(--line2)}.eb{font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--imp)}
 .msgs{padding:16px 20px;display:flex;flex-direction:column;gap:14px;max-height:620px;overflow:auto}
 .msg{display:flex;gap:11px}.msg .av{width:32px;height:32px;font-size:11px}.who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
@@ -114,7 +115,8 @@ main{max-width:1320px;margin:0 auto;padding:22px max(3vw,14px) 60px}
   <div class="row">
     <aside class="card queue"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:16px">Issues</h2><span class="mut" id="qc"></span></div>
       <div class="bar"><div id="qb" style="width:0"></div></div><div id="queue"></div></aside>
-    <section class="card thread"><div class="hd"><span class="eb" id="stage">Starting</span><h1 id="it" style="font-size:22px;margin-top:4px">Waiting for the researcher…</h1><div class="mut" id="id" style="margin-top:6px"></div>
+    <section class="card thread"><div class="hd"><span class="eb" id="stage">Starting</span>
+      <div class="pbar" role="progressbar" aria-label="Assessment progress" aria-valuemin="0" aria-valuemax="100" id="pbar"><div id="pfill"></div></div><div class="mut" id="ptext" style="margin-bottom:8px">Preparing…</div><h1 id="it" style="font-size:22px;margin-top:4px">Waiting for the researcher…</h1><div class="mut" id="id" style="margin-top:6px"></div>
       <div style="margin-top:10px;display:flex;gap:8px"><button class="btn" id="stop">Stop</button></div></div><div class="msgs" id="msgs"></div></section>
     <aside class="stack" style="flex:1 1 280px;max-width:340px">
       <div class="card"><h2>Impact score by stakeholder</h2><div id="srows"><p class="mut">Scores appear as the panel speaks.</p></div></div>
@@ -277,8 +279,9 @@ function context(maxChars){ const chunks = S.docs.flatMap((d) => d.chunks || [])
 const median = (v) => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 1; };
 const clamp = (v) => Math.max(1, Math.min(5, Math.round(Number(v) || 3)));
 const spread = (o) => { const v = Object.values(o).map((x) => x.impact); return v.length ? Math.max(...v) - Math.min(...v) : 0; };
-const lines = (iss) => iss.map((i) => `- [${i.id}] ${i.name}: ${i.description} Evidence: ${(i.evidence || []).slice(0, 2).map((e) => `"${e.quote}" (${e.source})`).join(" | ") || "none in the report"}`).join("\n");
-async function ask(prompt, tier){ return S.sample.json(prompt, {modelTier: tier, signal: S.ctl.signal}); }
+const lines = (iss) => iss.map((i) => `- [${i.id}] ${i.name}: ${i.description} Evidence: ${(i.evidence || []).slice(0, 1).map((e) => `"${String(e.quote).slice(0, 160)}" (${e.source})`).join("") || "none in the report"}`).join("\n");
+async function ask(prompt, tier){ const out = await S.sample.json(prompt, {modelTier: tier, signal: S.ctl.signal}); S.prog.done++; progress(); return out; }
+function progress(){ emit({type: "progress", done: S.prog.done, total: Math.max(S.prog.total, S.prog.done + 1), tokens: S.tokens || 0}); }
 async function pool(items, n, fn){ const out = []; let i = 0; await Promise.all(Array.from({length: Math.min(n, items.length)}, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
 
 $("#start").onclick = async () => {
@@ -287,7 +290,7 @@ $("#start").onclick = async () => {
   const preset = PRESETS.find((p) => p.id === S.preset && p.company === meta.company);
   reset(); S.run = {meta, events: []}; S.ctl = new AbortController(); enable("debate"); show("debate"); $("#stop").hidden = false;
   try { if (S.beginRun) await S.beginRun(); await pipeline(meta, preset); } catch (e) {
-    const m = e?.code === "cancelled" ? "Stopped." : ["limit","run_cap","key","not_configured","bad_run","busy"].includes(e?.code) ? e.message : e?.code === "not_granted" ? "Claude was not allowed for this page. Reload and allow it to run." :
+    const m = e?.code === "cancelled" ? "Stopped." : ["limit","run_cap","key","credits","not_configured","bad_run","busy"].includes(e?.code) ? e.message : e?.code === "not_granted" ? "Claude was not allowed for this page. Reload and allow it to run." :
       e?.code === "rate_limited" ? "Claude is busy or your usage limit was reached. Wait a minute, then start again: answers already received are reused for 5 minutes." :
       e?.code === "invalid_json" ? "Claude's answer could not be read. Start again." : "Run failed: " + (e?.message || e);
     emit({type: "error", message: m});
@@ -301,7 +304,8 @@ function emit(ev){ S.run?.events.push(ev); handle(ev); }
 async function pipeline(m, preset){
   const fmt = `Company: ${m.company}\nSector: ${m.sector}\nReporting year: ${m.fy}\nContext: ${m.notes || "none"}`;
   emit({type: "status", message: "Researcher is reading the report"});
-  const ctx = context(60000);
+  const P0 = m.personas.length; S.prog = {done: 0, total: 2 + P0 + (m.rounds - 1) * (1 + P0)}; S.tokens = 0; progress();
+  const ctx = context(22000);
   const known = preset ? `\nThe company's own material issues (BRSR Section A Q26), for reference: ${preset.own.join("; ")}.` : "";
   const res = await ask(`You are an ESG materiality researcher preparing a double materiality assessment for an Indian listed company.
 ${fmt}${known}
@@ -311,8 +315,8 @@ ${ctx}
 </excerpts>
 Tasks:
 1. List the material issues the COMPANY ITSELF reports (BRSR Section A question 26), names exactly as written. Empty list if not found.
-2. Build 12 to 14 candidate issues: every issue the company lists, plus issues that matter for this sector and company that it does NOT list. Merge duplicates.
-3. For each: a short name, one company-specific sentence, the closest BRSR principle (P1-P9), whether the company lists it, and 1-3 quotes copied VERBATIM from the excerpts (max 30 words each) with their [doc p.N] tag as source. Never invent quotes; use an empty list if there is no evidence.
+2. Build 8 to 10 candidate issues: every issue the company lists, plus issues that matter for this sector and company that it does NOT list. Merge duplicates.
+3. For each: a short name, one company-specific sentence, the closest BRSR principle (P1-P9), whether the company lists it, and 1 quote copied VERBATIM from the excerpts (max 20 words) with their [doc p.N] tag as source. Never invent quotes; use an empty list if there is no evidence.
 Reply with only JSON like:
 {"company_listed_issues":[{"name":"...","type":"risk"}],"issues":[{"name":"...","description":"...","brsr_principle":"P6","company_listed":true,"evidence":[{"source":"doc p.12","quote":"..."}]}]}`, "default");
   const issues = (res.issues || []).slice(0, 16).map((x, n) => ({id: "i" + (n + 1), name: String(x.name || "Issue"), description: String(x.description || ""),
@@ -324,14 +328,14 @@ Reply with only JSON like:
   const latest = Object.fromEntries(issues.map((i) => [i.id, {}])); let ids = issues.map((i) => i.id), challenge = {};
   for (let r = 1; r <= m.rounds; r++) {
     if (r > 1) {
-      const contested = Object.keys(latest).filter((k) => spread(latest[k]) >= 2).sort((a, b) => spread(latest[b]) - spread(latest[a])).slice(0, 6);
-      if (!contested.length) { emit({type: "status", message: "Panel broadly agrees. Debate ends early."}); break; }
+      const contested = Object.keys(latest).filter((k) => spread(latest[k]) >= 2).sort((a, b) => spread(latest[b]) - spread(latest[a])).slice(0, 4);
+      if (!contested.length) { emit({type: "status", message: "Panel broadly agrees. Debate ends early."}); S.prog.total = S.prog.done + 1; progress(); break; }
       emit({type: "status", message: `Moderator reviews ${contested.length} contested issue(s)`});
-      const mod = await ask(`You moderate a stakeholder panel for a materiality assessment of ${m.company}. For each contested issue, write one neutral challenge under 45 words that names the panelists furthest apart and asks them to answer each other's strongest point.
+      const mod = await ask(`You moderate a stakeholder panel for a materiality assessment of ${m.company}. For each contested issue, write one neutral challenge under 25 words that names the panelists furthest apart and asks them to answer each other's strongest point.
 ${contested.map((k) => `[${k}] ${by[k].name}: ` + Object.entries(latest[k]).map(([p, s]) => `${P[p].name} ${s.impact}/5 (${s.stance})`).join("; ")).join("\n")}
 Reply with only JSON like {"challenges":[{"issue_id":"i3","text":"..."}]}`, "quick");
       challenge = {}; for (const c of mod.challenges || []) if (by[c.issue_id]) { challenge[c.issue_id] = String(c.text); emit({type: "moderator", round: r, issue_id: c.issue_id, text: String(c.text)}); }
-      ids = contested;
+      ids = contested; S.prog.total = S.prog.done + 1 + m.personas.length * (m.rounds - r + 1) + (m.rounds - r); progress();
     }
     const subset = ids.map((k) => by[k]);
     emit({type: "status", message: `Round ${r}: ${m.personas.length} stakeholders scoring ${subset.length} issue(s)`});
@@ -342,7 +346,7 @@ Reply with only JSON like {"challenges":[{"issue_id":"i3","text":"..."}]}`, "qui
          latest[i.id][pid] ? `  You said (${latest[i.id][pid].impact}/5): ${latest[i.id][pid].stance}` : ""].join("\n")).join("\n\n") +
         "\nRespond to the others directly. Change your score only if an argument convinces you, and say why.";
       const out = await ask(`You are ${p.brief}. You sit on a stakeholder panel for a double materiality assessment of ${m.company} (${m.sector}).
-Judge IMPACT materiality only: how severe and likely the company's impact on people and the environment is for each issue, from your point of view. Consider scale, scope, irremediability and likelihood, then give an overall impact score from 1 to 5. Speak in first person, plainly. Ground your view in the evidence; if the report is silent on something you care about, say the silence itself is a concern. Keep each stance under 45 words.
+Judge IMPACT materiality only: how severe and likely the company's impact on people and the environment is for each issue, from your point of view. Consider scale, scope, irremediability and likelihood, then give an overall impact score from 1 to 5. Speak in first person, plainly. Ground your view in the evidence; if the report is silent on something you care about, say the silence itself is a concern. Keep each stance under 25 words.
 Issues:
 ${lines(subset)}
 ${debate}
@@ -353,12 +357,13 @@ Reply with only JSON like {"scores":[{"issue_id":"i1","impact":4,"stance":"..."}
     });
   }
 
-  emit({type: "status", message: "Financial analyst scores money impact"});
+  emit({type: "status", message: "Financial analyst scores money impact and drafts KPIs"});
   const fin = await ask(`You are an equity research analyst covering ${m.sector} in India. Judge FINANCIAL materiality for ${m.company}: how much each issue could affect cash flows, cost of capital or access to finance. Weigh magnitude, likelihood and time horizon. Use the evidence; do not invent numbers.
 ${fmt}
 Issues:
 ${lines(issues)}
-Reply with only JSON like {"scores":[{"issue_id":"i1","financial":4,"type":"risk","horizon":"medium","rationale":"under 40 words"}]} for every issue. type is risk, opportunity or both; horizon is short, medium or long.`, "default");
+For each issue also propose one concrete action, one EFFORT KPI managers control (an input measure) and one OUTCOME KPI it should move (a result measure), under 12 words each.
+Reply with only JSON like {"scores":[{"issue_id":"i1","financial":4,"type":"risk","horizon":"medium","rationale":"under 25 words","action":"...","effort_kpi":"...","outcome_kpi":"..."}]} for every issue. type is risk, opportunity or both; horizon is short, medium or long.`, "default");
   const fb = {}; for (const s of fin.scores || []) if (by[s.issue_id]) fb[s.issue_id] = s;
   emit({type: "financial", scores: Object.values(fb)});
 
@@ -369,27 +374,24 @@ Reply with only JSON like {"scores":[{"issue_id":"i1","financial":4,"type":"risk
       fin_type: String(f.type || ""), fin_horizon: String(f.horizon || ""), fin_rationale: String(f.rationale || ""),
       stances: Object.entries(sc).map(([p, s]) => ({persona: p, impact: s.impact, stance: s.stance}))}; });
   const mat = rows.filter((r) => r.material);
-  if (mat.length) {
-    emit({type: "status", message: "Advisor drafts actions and KPIs"});
-    const adv = await ask(`You advise the sustainability head of ${m.company}. For each material issue below propose one concrete action, one EFFORT KPI managers control (an input or activity measure) and one OUTCOME KPI it should move (a result measure). Under 20 words each. Effort KPIs must plausibly drive the outcome.
-${lines(mat)}
-Reply with only JSON like {"actions":[{"issue_id":"i1","action":"...","effort_kpi":"...","outcome_kpi":"..."}]}`, "default");
-    const a = {}; for (const x of adv.actions || []) a[x.issue_id] = x;
-    rows.forEach((r) => { const x = a[r.id] || {}; r.action = String(x.action || ""); r.effort_kpi = String(x.effort_kpi || ""); r.outcome_kpi = String(x.outcome_kpi || ""); });
-  }
+  rows.forEach((r) => { const x = fb[r.id] || {}; r.action = String(x.action || ""); r.effort_kpi = String(x.effort_kpi || ""); r.outcome_kpi = String(x.outcome_kpi || ""); });
   rows.sort((a, b) => (b.impact + b.financial) - (a.impact + a.financial));
+  emit({type: "progress", done: S.prog.done, total: S.prog.done, tokens: S.tokens || 0});
   emit({type: "result", result: {issues: rows, company_listed: res.company_listed_issues || [],
     summary: {material: mat.length, missed: rows.filter((r) => r.status === "missed").length, overstated: rows.filter((r) => r.status === "overstated").length, contested: rows.filter((r) => r.spread >= 2).length}}});
   emit({type: "status", message: "Assessment complete. Open the matrix."});
 }
 
 // ---------------- rendering
-function reset(){ Object.assign(S, {issues: [], by: {}, thread: {}, latest: {}, fin: {}, result: null, sel: null, follow: true, msel: null});
+function reset(){ $("#pfill").style.width = "0"; $("#ptext").textContent = "Preparing…"; Object.assign(S, {issues: [], by: {}, thread: {}, latest: {}, fin: {}, result: null, sel: null, follow: true, msel: null});
   ["#msgs","#log","#queue"].forEach((s) => $(s).innerHTML = ""); $("#fin").innerHTML = '<p class="mut">Scored after the debate.</p>'; $("#dis").hidden = true;
   $("#it").textContent = "Waiting for the researcher…"; $("#id").textContent = ""; ["matrix","report"].forEach((n) => document.querySelector(`.tab[data-v="${n}"]`).disabled = true); }
 const log = (t) => $("#log").insertAdjacentHTML("afterbegin", `<div>${esc(t)}</div>`);
 function handle(ev){
   if (ev.type === "status") { $("#stage").textContent = ev.message; log(ev.message); }
+  else if (ev.type === "progress") { const pct = Math.round(100 * ev.done / Math.max(1, ev.total));
+    $("#pfill").style.width = pct + "%"; $("#pbar").setAttribute("aria-valuenow", pct);
+    $("#ptext").textContent = pct >= 100 ? `Done · ${ev.done} model calls${ev.tokens ? ` · ${ev.tokens.toLocaleString()} tokens` : ""}` : `Step ${ev.done + 1} of about ${ev.total} · ${pct}%${ev.tokens ? ` · ${ev.tokens.toLocaleString()} tokens so far` : ""}`; }
   else if (ev.type === "issues") { S.issues = ev.issues; ev.issues.forEach((i) => { S.by[i.id] = i; S.thread[i.id] = []; S.latest[i.id] = {}; }); log(`Researcher proposed ${ev.issues.length} issues`); queue(); }
   else if (ev.type === "moderator") { S.thread[ev.issue_id].push({k: "m", ...ev}); focus(ev.issue_id); }
   else if (ev.type === "turn") { S.thread[ev.issue_id].push({k: "t", ...ev}); S.latest[ev.issue_id][ev.persona] = ev; focus(ev.issue_id); }
@@ -502,16 +504,16 @@ function setupHosted(){
     return j;
   }
   function setQuota(q){ S.quota = q;
-    $("#mode").textContent = !q.configured ? "Hosted · Gemini key not set on the server" : `Hosted · Gemini · ${q.remaining} of ${q.limit} runs left today`;
+    $("#mode").textContent = !q.configured ? "Hosted · no model API key set on the server" : `Hosted · ${q.model || "AI"} · ${q.remaining} of ${q.limit} runs left today`;
     $("#mode").className = "pill" + (q.configured && q.remaining > 0 ? "" : " w"); upd(); }
   S.refreshQuota = () => api("status").then(setQuota).catch(() => {});
   S.beginRun = async () => { const j = await api("run", {}); S.runId = j.runId; setQuota(j); };
   S.sample = {json: async (prompt, opts = {}) => {
     for (let attempt = 0; ; attempt++) {
       if (opts.signal?.aborted) throw {code: "cancelled"};
-      try { return (await api("ask", {runId: S.runId, prompt, tier: opts.modelTier || "default"})).data; }
+      try { const j = await api("ask", {runId: S.runId, prompt, tier: opts.modelTier || "default"}); S.tokens = (S.tokens || 0) + (j.tokens || 0); return j.data; }
       catch (e) {
-        if (e.code === "busy" && attempt < 3) { log(`Gemini is busy; retrying in ${20 * (attempt + 1)} s`); await sleep(20000 * (attempt + 1)); continue; }
+        if (e.code === "busy" && attempt < 3) { log(`The model is busy; retrying in ${20 * (attempt + 1)} s`); await sleep(20000 * (attempt + 1)); continue; }
         throw e;
       }
     }
