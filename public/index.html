@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Materiality Copilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm analyst's workbench. IDEA: a stakeholder hearing that ends in a double materiality matrix.
+   PICTURE: the live matrix and debate thread. COLOUR: forest ink, teal = impact, orange = financial.
+   TYPE: Space Grotesk headings, Inter body. LAYOUT: four steps, each a full working screen. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#F5F7F4,#0F1714);--card:light-dark(#FFFFFF,#16211C);--line:light-dark(#DDE3DC,#2A3A32);--line2:light-dark(#EDF1EC,#22302A);
+ --ink:light-dark(#14221B,#E6EEE9);--mut:light-dark(#4E5D55,#A9B8AF);--imp:light-dark(#0F6E8C,#6CC0DA);--impbg:light-dark(#EEF5F7,#14303A);
+ --fin:light-dark(#B4500C,#F2A26B);--finbg:light-dark(#FBF1E9,#3A2416);--okbg:light-dark(#E4EEE8,#1C3328);--ok:light-dark(#2F5D46,#9FD2B5);
+ --wbg:light-dark(#FBE9DC,#3A2416);--w:light-dark(#7A3307,#F6C09A);--dark:light-dark(#14221B,#E6EEE9);--onDark:light-dark(#FFFFFF,#0F1714);--head:'Space Grotesk',system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--head);margin:0;text-wrap:balance}button,input,textarea{font:inherit;color:inherit}[hidden]{display:none!important}a{color:var(--imp)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px max(3vw,14px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:10px}.logo{width:32px;height:32px;border-radius:9px;background:#14221B;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:7px}.logo i{border-radius:50%}
+.brand b{font-family:var(--head);font-size:18px}.pill{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--okbg);color:var(--ok)}.pill.w{background:var(--wbg);color:var(--w)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}.tab{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:14px}
+.tab.on{background:var(--dark);color:var(--onDark);border-color:var(--dark);font-weight:600}.tab:disabled{opacity:.45;cursor:not-allowed}
+main{max-width:1320px;margin:0 auto;padding:22px max(3vw,14px) 60px}
+.row{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}.grow{flex:999 1 500px}.side{flex:1 1 300px}.stack{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.card h2{font-size:17px;margin-bottom:12px}
+.lead h1{font-size:clamp(26px,3.4vw,34px);letter-spacing:-.4px;line-height:1.1}.lead p{margin:8px 0 0;color:var(--mut);max-width:72ch}
+.mut{color:var(--mut);font-size:13px}.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:14px}
+.btn.dk{background:var(--dark);color:var(--onDark);border-color:var(--dark);font-weight:600}.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:focus-visible,.tab:focus-visible,.chip:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--imp);outline-offset:2px}
+.err{padding:12px 16px;border-radius:12px;background:var(--wbg);color:var(--w);margin-bottom:14px}
+</style>
+<header class="top">
+  <div class="brand"><div class="logo" aria-hidden="true"><i style="background:#7FC4D8"></i><i style="background:#F2A26B"></i><i style="background:#F2A26B"></i><i style="background:#7FC4D8"></i></div><b>Materiality Copilot</b><span class="pill" id="mode">Runs on Claude in this page</span></div>
+  <nav class="tabs" aria-label="Steps">
+    <button class="tab on" data-v="setup">1 Setup</button><button class="tab" data-v="debate" disabled>2 Debate</button>
+    <button class="tab" data-v="matrix" disabled>3 Matrix</button><button class="tab" data-v="report" disabled>4 Evidence pack</button>
+  </nav>
+</header>
+<main>
+<div class="err" id="err" hidden></div>
+
+<style>
+.presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:12px;margin:18px 0}
+.preset{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.preset.on{border-color:var(--imp);box-shadow:0 0 0 3px color-mix(in srgb,var(--imp) 25%,transparent)}.preset b{font-size:16px}
+.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}.f input,.f textarea{min-height:44px;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-weight:400;font-size:16px;color:var(--ink)}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px}
+.drop{display:block;border:1.5px dashed var(--mut);border-radius:12px;padding:18px;text-align:center;background:var(--bg);cursor:pointer}
+.doc{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line2);font-size:14px}.doc b{flex:1}
+.per{display:flex;align-items:center;gap:11px;padding:8px 10px;border:1px solid var(--line2);border-radius:12px;margin-bottom:8px}
+.av{width:36px;height:36px;flex:none;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px}
+.per .t{flex:1}.per .t b{display:block;font-size:14px}.per .t span{font-size:12px;color:var(--mut)}
+.sw{width:46px;height:28px;flex:none;border-radius:999px;border:none;background:var(--line);position:relative;cursor:pointer}.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--imp)}.sw.on::after{left:21px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer}.chip.on{background:var(--dark);color:var(--onDark);border-color:var(--dark)}
+.go{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:18px 20px;background:#14221B;color:#fff;border-radius:16px;margin-top:18px}
+.go .mut{color:#C3D1C8}.go .btn{background:#7FC4D8;border-color:#7FC4D8;color:#0B2A33;font-weight:600}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px}.tag.missed,.tag.overstated{background:var(--wbg);color:var(--w)}.tag.confirmed{background:var(--okbg);color:var(--ok)}.tag.not{background:var(--line2);color:var(--mut)}
+</style>
+<section id="v-setup">
+  <div class="lead"><h1>Run an AI stakeholder panel on a company's sustainability report</h1>
+  <p>Upload a BRSR or sustainability report. The AI proposes candidate issues with quoted evidence, six simulated stakeholders score their impact and debate disagreements, and an analyst scores financial materiality. You get a double materiality matrix and an evidence pack, compared with what the company itself lists as material.</p></div>
+  <div class="presets" id="presets"></div>
+  <div class="row">
+    <div class="grow stack">
+      <div class="card"><h2>Company</h2>
+        <div class="g3"><label class="f">Company name<input id="company" placeholder="UltraTech Cement Limited"></label>
+        <label class="f">Sector<input id="sector" placeholder="Cement"></label><label class="f">Reporting year<input id="fy" placeholder="FY 2024-25"></label></div>
+        <label class="f" style="margin-top:12px">Context for the panel (optional)<textarea id="notes" rows="2" placeholder="e.g. plants in water-stressed districts"></textarea></label>
+      </div>
+      <div class="card"><h2>Report</h2>
+        <label class="drop" for="file"><b>Choose a PDF or text file</b><br><span class="mut">A BRSR or sustainability report. Text-based PDFs only, not scans. It is read in your browser.</span></label>
+        <input type="file" id="file" accept=".pdf,.txt,.md" multiple hidden>
+        <div id="docs"></div>
+        <details style="margin-top:12px"><summary class="mut" style="cursor:pointer">Or paste report text</summary><textarea id="paste" rows="6" style="width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></textarea></details>
+      </div>
+    </div>
+    <div class="side stack">
+      <div class="card"><h2>Stakeholder panel</h2><div id="personas"></div></div>
+      <div class="card"><h2>Debate rounds</h2><div class="chips" id="rounds"><button class="chip" data-r="1">1</button><button class="chip on" data-r="2">2</button><button class="chip" data-r="3">3</button></div>
+        <p class="mut" style="margin:10px 0 0">Round 1: everyone scores every issue. Later rounds: only issues where scores sit 2+ points apart, after a moderator challenge.</p></div>
+      <div class="card"><h2>Saved runs</h2><div id="saved" class="mut">None yet in this browser.</div>
+        <label class="btn" for="imp" style="display:inline-flex;align-items:center;margin-top:10px">Import a run (.json)</label><input type="file" id="imp" accept=".json" hidden></div>
+    </div>
+  </div>
+  <div class="go"><div><b id="goT">Add a company, sector and a report</b><div class="mut" id="goS">About 16 calls to Claude with 6 stakeholders and 2 rounds; takes a few minutes. It uses your own Claude usage.</div></div>
+  <button class="btn" id="start" disabled>Start stakeholder debate →</button></div>
+</section>
+
+<style>
+.queue{flex:1 1 230px;max-width:290px}.qi{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:10px;border:none;background:transparent;text-align:left;cursor:pointer;min-height:44px}
+.qi.on{background:var(--impbg);font-weight:600}.dot{width:11px;height:11px;flex:none;border-radius:50%;border:2px solid var(--mut)}.dot.s{background:var(--imp);border-color:var(--imp)}
+.qi span{flex:1;font-size:13px}.qi small{font-size:11px;color:var(--mut)}
+.bar{height:6px;border-radius:999px;background:var(--line2);overflow:hidden;margin:6px 0 10px}.bar div{height:100%;background:var(--imp);transition:width .3s}
+.thread{flex:999 1 460px;padding:0}.thread .hd{padding:18px 20px;border-bottom:1px solid var(--line2)}.eb{font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--imp)}
+.msgs{padding:16px 20px;display:flex;flex-direction:column;gap:14px;max-height:620px;overflow:auto}
+.msg{display:flex;gap:11px}.msg .av{width:32px;height:32px;font-size:11px}.who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.sc{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--impbg);color:var(--imp)}.msg p{margin:4px 0 0}
+.mod{padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.ev{display:flex;gap:10px;font-size:13px;line-height:1.45;padding-top:8px;border-top:1px solid var(--line2);margin-top:8px}.ev code{flex:none;font:600 11px Inter,sans-serif;padding:2px 6px;border-radius:4px;background:var(--line2);color:var(--mut);height:fit-content}
+.srow{display:flex;align-items:center;gap:10px;margin-bottom:8px}.srow>span:first-child{width:92px;font-size:12px;color:var(--mut)}.srow b{width:22px;text-align:right}
+.cells{flex:1;display:grid;grid-template-columns:repeat(5,1fr);gap:3px}.cells i{height:12px;border-radius:3px;background:var(--line2)}.cells i.on{background:var(--imp)}
+.big{font-family:var(--head);font-size:34px;font-weight:700}.alert{background:var(--wbg);border-color:transparent}.log{font-size:12px;color:var(--mut);max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+</style>
+<section id="v-debate" hidden>
+  <div class="row">
+    <aside class="card queue"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:16px">Issues</h2><span class="mut" id="qc"></span></div>
+      <div class="bar"><div id="qb" style="width:0"></div></div><div id="queue"></div></aside>
+    <section class="card thread"><div class="hd"><span class="eb" id="stage">Starting</span><h1 id="it" style="font-size:22px;margin-top:4px">Waiting for the researcher…</h1><div class="mut" id="id" style="margin-top:6px"></div>
+      <div style="margin-top:10px;display:flex;gap:8px"><button class="btn" id="stop">Stop</button></div></div><div class="msgs" id="msgs"></div></section>
+    <aside class="stack" style="flex:1 1 280px;max-width:340px">
+      <div class="card"><h2>Impact score by stakeholder</h2><div id="srows"><p class="mut">Scores appear as the panel speaks.</p></div></div>
+      <div class="card"><h2>Financial materiality</h2><div id="fin"><p class="mut">Scored after the debate.</p></div></div>
+      <div class="card" id="dis" hidden></div>
+      <div class="card"><h2>Activity</h2><div class="log" id="log"></div></div>
+    </aside>
+  </div>
+</section>
+
+<style>
+.stats{display:flex;flex-wrap:wrap;gap:10px}.stat{padding:9px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;display:flex;align-items:baseline;gap:8px}.stat b{font-family:var(--head);font-size:23px}
+.pw{display:flex;gap:8px}.yl{width:20px;display:flex;align-items:center;justify-content:center}.yl span{transform:rotate(-90deg);white-space:nowrap;font-size:13px;font-weight:600;color:var(--imp)}
+.plot{flex:1;position:relative;height:clamp(320px,52vw,500px);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;border-left:2px solid var(--mut);border-bottom:2px solid var(--mut)}
+.q{padding:10px;font-size:12px;font-weight:600}.q1{background:color-mix(in srgb,var(--imp) 6%,var(--card));color:var(--imp)}.q2{background:color-mix(in srgb,var(--imp) 14%,var(--card));color:var(--imp);text-align:right}
+.q3{background:var(--card);color:var(--mut);display:flex;align-items:flex-end}.q4{background:color-mix(in srgb,var(--fin) 9%,var(--card));color:var(--fin);display:flex;align-items:flex-end;justify-content:flex-end}
+.bub{position:absolute;transform:translate(-50%,50%);border-radius:50%;font:700 12px Inter,sans-serif;cursor:pointer;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.bub.l{background:var(--imp);color:#fff;border:2px solid var(--card)}.bub.m{background:var(--card);color:var(--fin);border:3px solid var(--fin)}.bub.sel{outline:4px solid var(--ink)}
+.xl{display:flex;justify-content:space-between;padding-left:28px;margin-top:8px;font-size:12px;color:var(--mut)}.xl b{color:var(--fin)}
+.lg{display:flex;flex-wrap:wrap;gap:16px;padding-left:28px;margin-top:8px;font-size:12px;color:var(--mut)}.lg span{display:flex;align-items:center;gap:6px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.kv div{padding:12px;border-radius:12px}.kv small{display:block;font-size:12px}.kv b{font-family:var(--head);font-size:27px}
+</style>
+<section id="v-matrix" hidden>
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px;margin-bottom:16px">
+    <div class="lead"><h1>Double materiality matrix</h1><p id="mx-sub">Click an issue for the panel's scores and the evidence behind it.</p></div><div class="stats" id="stats"></div></div>
+  <div class="row">
+    <section class="card grow"><div class="pw"><div class="yl"><span>Impact materiality →</span></div>
+      <div class="plot" id="plot"><div class="q q1">Impact material</div><div class="q q2">Double material</div><div class="q q3">Monitor</div><div class="q q4">Financial material</div></div></div>
+      <div class="xl"><span>1</span><b>Financial materiality →</b><span>5</span></div>
+      <div class="lg"><span><i style="width:13px;height:13px;border-radius:50%;background:var(--imp)"></i>Listed as material by the company</span><span><i style="width:13px;height:13px;border-radius:50%;border:3px solid var(--fin)"></i>Not listed by the company</span><span>Threshold 3 of 5</span></div></section>
+    <aside class="side stack" id="detail" style="max-width:430px"></aside>
+  </div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;font-weight:600;color:var(--mut);padding:11px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{font-size:13px;padding:11px;border-bottom:1px solid var(--line2);vertical-align:top}.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack2 thead{display:none}.stack2 tr{display:grid;padding-block:10px}.stack2 td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack2 td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}}
+</style>
+<section id="v-report" hidden>
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px;margin-bottom:16px">
+    <div class="lead"><h1 id="rep-h">Evidence pack</h1><p>Material issues mapped to BRSR principles, each with an effort KPI managers own and the outcome KPI it should move.</p></div>
+    <div class="chips"><button class="btn" id="dlcsv">Download CSV</button><button class="btn dk" id="dlhtml">Download as HTML</button><button class="btn" id="dljson">Save run (.json)</button><button class="btn" id="cpy">Copy table</button></div></div>
+  <div class="g3" id="cards" style="margin-bottom:16px"></div>
+  <div class="card" style="padding:0;overflow:hidden"><div class="scroll"><table class="stack2"><thead><tr><th>#</th><th>Issue</th><th>Impact</th><th>Financial</th><th>Quadrant</th><th>BRSR</th><th>vs company</th><th>Action</th><th>Effort KPI</th><th>Outcome KPI</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+  <div class="card" style="margin-top:16px"><h2>What the company itself lists as material</h2><div class="chips" id="own"></div></div>
+  <p class="mut" style="margin-top:14px">The panel is simulated: treat it as a fast first pass and confirm contested issues with real stakeholders. Spot-check important quotes against the report.</p>
+</section>
+</main>
+
+<!--RUN-->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+{
+const SRC = document.documentElement.outerHTML;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const T = 3; // materiality threshold
+
+const PERSONAS = [
+ {id:"investor",name:"Institutional investor",init:"II",color:"#0F6E8C",lens:"Long-term value, transition risk, capital discipline",brief:"a portfolio manager at a long-only Indian pension fund who cares about long-term value, climate transition risk, governance quality and whether ESG claims are backed by numbers"},
+ {id:"workforce",name:"Workforce representative",init:"WR",color:"#6D28D9",lens:"Safety, fair wages, contract labour, wellbeing",brief:"a representative of permanent and contract workers at the company's sites who cares about safety, fair wages, job security, contract-labour conditions, heat stress and dignity at work"},
+ {id:"community",name:"Local community & NGO",init:"LC",color:"#3F6212",lens:"Pollution, water, land, livelihoods near sites",brief:"a voice for villages and civil-society groups near the company's plants and supply areas, who cares about air and water pollution, water availability, land use, biodiversity and livelihoods"},
+ {id:"regulator",name:"Regulator",init:"RG",color:"#1E3A8A",lens:"SEBI BRSR, pollution norms, carbon market rules",brief:"someone who thinks like an Indian regulator (SEBI, pollution control boards, Bureau of Energy Efficiency) and cares about compliance, BRSR Core disclosures that need assurance, and upcoming rules"},
+ {id:"customer",name:"Customer",init:"CU",color:"#9D174D",lens:"Product safety, quality, low-carbon demand",brief:"a large customer or consumer advocate who cares about product safety and quality, honest claims, data privacy and demand for lower-carbon products"},
+ {id:"supplier",name:"MSME supplier",init:"SU",color:"#B4500C",lens:"Payment terms, fair sourcing, capability building",brief:"a small supplier in the company's value chain who cares about payment terms, fair contracts, local sourcing and the cost of new ESG data requests pushed onto suppliers"}];
+const P = Object.fromEntries(PERSONAS.map((p) => [p.id, p]));
+
+const PRESETS = [
+ {id:"ultratech",company:"UltraTech Cement Limited",sector:"Cement",fy:"FY 2024-25",notes:"India's largest cement maker; energy- and carbon-intensive; covered by India's carbon market (CCTS) intensity targets.",
+  url:"https://bsmedia.business-standard.com/_media/bs/data/announcements/bse/28072025/a3fa3c06-68a4-408b-9d3e-089ebd48d102.pdf",
+  own:["Health & Safety","Circularity / Sustainable Material Innovation","Sustainable Products","Energy Management & Efficiency","GHG Emissions (carbon-intensive sector; carbon tax)","Sustainable Supply Chain (local sourcing)","Customer Centricity","Technology Transformation"]},
+ {id:"hul",company:"Hindustan Unilever Limited",sector:"FMCG (home and personal care, foods)",fy:"FY 2025-26",notes:"India's largest FMCG company; large agri-commodity and packaging footprint; plastics exposure.",
+  url:"https://hul-performance-highlights.hul.co.in/performance-highlights-fy-2025-2026/brsr/pdfs/BRSR26.pdf",
+  own:["Resource use and Circularity","Biodiversity and Ecosystem Health","Climate Change","Water Security and Management","Pollution","Diversity, Equity, and Inclusion","Talent Retention","Human Rights, Fair Work, and Responsible Sourcing across Value Chain","Business Ethics and Conduct"]}];
+
+const S = {preset:null, docs:[], seated:new Set(PERSONAS.map((p) => p.id)), rounds:2, run:null, ctl:null,
+  issues:[], by:{}, thread:{}, latest:{}, fin:{}, result:null, sel:null, follow:true, msel:null, sample:null, downloads:null};
+
+// ---------------- views
+function show(v){ for (const k of ["setup","debate","matrix","report"]) $("#v-"+k).hidden = k !== v;
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.v === v)); scrollTo(0,0); }
+document.querySelectorAll(".tab").forEach((t) => t.onclick = () => !t.disabled && show(t.dataset.v));
+const enable = (...n) => n.forEach((x) => document.querySelector(`.tab[data-v="${x}"]`).disabled = false);
+const err = (m) => { $("#err").hidden = !m; $("#err").textContent = m || ""; };
+
+// ---------------- setup
+function renderPresets(){
+  $("#presets").innerHTML = PRESETS.map((p) => `<div class="preset ${S.preset===p.id?"on":""}" role="button" tabindex="0" data-id="${p.id}">
+    <span class="mut">Real company · ${esc(p.fy)}</span><b>${esc(p.company)}</b><span class="mut">${esc(p.sector)} · lists ${p.own.length} material issues</span>
+    <a href="${p.url}" target="_blank" rel="noopener" style="font-size:13px;margin-top:4px">Download its BRSR (PDF), then upload it below</a></div>`).join("");
+  document.querySelectorAll(".preset").forEach((el) => { const pick = (e) => { if (e.target.tagName === "A") return;
+    const p = PRESETS.find((x) => x.id === el.dataset.id); S.preset = S.preset === p.id ? null : p.id;
+    if (S.preset) { $("#company").value = p.company; $("#sector").value = p.sector; $("#fy").value = p.fy; $("#notes").value = p.notes; }
+    renderPresets(); upd(); }; el.onclick = pick; el.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && pick(e); });
+}
+function renderPersonas(){
+  $("#personas").innerHTML = PERSONAS.map((p) => `<div class="per"><div class="av" style="background:${p.color}" aria-hidden="true">${p.init}</div>
+    <div class="t"><b>${p.name}</b><span>${p.lens}</span></div><button class="sw ${S.seated.has(p.id)?"on":""}" data-id="${p.id}" aria-pressed="${S.seated.has(p.id)}" aria-label="Seat ${p.name}"></button></div>`).join("");
+  document.querySelectorAll(".sw").forEach((b) => b.onclick = () => { S.seated.has(b.dataset.id) ? S.seated.delete(b.dataset.id) : S.seated.add(b.dataset.id); renderPersonas(); upd(); });
+}
+function renderDocs(){ $("#docs").innerHTML = S.docs.map((d) => `<div class="doc"><b>${esc(d.name)}</b><span class="mut">${esc(d.status)}</span></div>`).join(""); }
+document.querySelectorAll("#rounds .chip").forEach((c) => c.onclick = () => { S.rounds = +c.dataset.r; document.querySelectorAll("#rounds .chip").forEach((x) => x.classList.toggle("on", x === c)); upd(); });
+["company","sector","paste"].forEach((id) => $("#"+id).addEventListener("input", upd));
+function quotaOk(){ return !S.hosted || !!(S.quota && S.quota.configured && S.quota.remaining > 0); }
+function upd(){
+  const hasDoc = S.docs.some((d) => d.chunks?.length) || $("#paste").value.trim().length > 200;
+  const ok = hasDoc && $("#company").value.trim() && $("#sector").value.trim() && S.seated.size >= 2 && S.sample && quotaOk();
+  $("#start").disabled = !ok;
+  const n = S.seated.size;
+  $("#goT").textContent = !S.sample ? "Claude is not available in this view" : !quotaOk() ? (S.quota?.configured === false ? "The server has no Gemini API key yet" : "Today's runs are used up. Saved runs and Replay still work.") : ok ? `Ready: ${n} stakeholders, ${S.rounds} round(s)` : "Add a company, sector and a report";
+  $("#goS").textContent = `About ${3 + n + (S.rounds - 1) * (n + 1)} ${S.hosted ? `model calls; takes a few minutes. Limited to ${S.quota?.limit ?? 3} runs a day on this site.` : "calls to Claude; takes a few minutes. It uses your own Claude usage."}`;
+}
+
+// ---------------- documents: read in the browser, split into page-tagged chunks, search with BM25
+$("#file").onchange = async (e) => { for (const f of e.target.files) await readFile(f); e.target.value = ""; };
+async function readFile(f){
+  const d = {name: f.name, status: "reading…", chunks: []}; S.docs.push(d); renderDocs();
+  try {
+    let pages = [];
+    if (/\.pdf$/i.test(f.name)) {
+      if (!window.pdfjsLib) throw new Error("PDF reader did not load; paste the text instead");
+      const pdf = await pdfjsLib.getDocument({data: await f.arrayBuffer()}).promise;
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const c = await (await pdf.getPage(i)).getTextContent();
+        pages.push(c.items.map((x) => x.str).join(" "));
+        if (i % 5 === 0) { d.status = `page ${i} of ${pdf.numPages}`; renderDocs(); }
+      }
+    } else { const t = await f.text(); for (let i = 0; i < t.length; i += 3000) pages.push(t.slice(i, i + 3000)); }
+    d.chunks = chunk(pages, f.name.replace(/\.[^.]+$/, "").slice(0, 30));
+    d.status = d.chunks.length ? `${pages.length} pages read` : "no text found (scanned PDF?)";
+  } catch (x) { d.status = "could not read: " + x.message; }
+  renderDocs(); upd();
+}
+function chunk(pages, doc){ const out = [];
+  pages.forEach((t, i) => { t = t.replace(/\s+/g, " ").trim(); for (let s = 0; s < t.length; s += 1200) out.push({doc, page: i + 1, text: t.slice(s, s + 1400)}); });
+  return out; }
+const STOP = new Set("the a an and or of to in for on with by at from is are was were be been this that as it its our we their which has have had not no any all other such than into per also these those".split(" "));
+const tok = (s) => (s.toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => w.length > 1 && !STOP.has(w));
+function makeIndex(chunks){ const toks = chunks.map((c) => tok(c.text)); const df = {};
+  toks.forEach((t) => new Set(t).forEach((w) => df[w] = (df[w] || 0) + 1));
+  const avg = toks.reduce((a, t) => a + t.length, 0) / (toks.length || 1), N = chunks.length;
+  return (q, k) => { const qt = tok(q); return toks.map((t, i) => { if (!t.length) return [0, i]; const tf = {}; t.forEach((w) => tf[w] = (tf[w] || 0) + 1); let s = 0;
+    for (const w of qt) if (tf[w]) { const idf = Math.log(1 + (N - df[w] + .5) / (df[w] + .5)); s += idf * tf[w] * 2.2 / (tf[w] + 1.2 * (.25 + .75 * t.length / avg)); } return [s, i]; })
+    .filter((x) => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, k).map((x) => chunks[x[1]]); }; }
+const QUERIES = ["material responsible business conduct issues risk opportunity rationale approach adapt mitigate","materiality assessment stakeholder engagement concerns",
+ "greenhouse gas emissions scope 1 scope 2 intensity energy renewable","water withdrawal consumption discharge water stressed","waste recycled hazardous plastic circularity",
+ "air emissions particulate NOx SOx pollution","biodiversity ecologically sensitive land","health safety injuries fatalities lost time workers contract",
+ "wages minimum wage human rights grievances","diversity women training retention turnover","community CSR social impact rehabilitation","value chain suppliers sourcing MSME",
+ "consumer complaints product safety data privacy cyber","anti-corruption bribery board ethics fines penalties"];
+function context(maxChars){ const chunks = S.docs.flatMap((d) => d.chunks || []);
+  const p = $("#paste").value.trim(); if (p) chunks.push(...chunk([p], "pasted text"));
+  const search = makeIndex(chunks), seen = new Set(), parts = []; let total = 0;
+  for (const q of QUERIES) for (const c of search(q, 4)) { const k = c.doc + c.page + c.text.slice(0, 30); if (seen.has(k)) continue;
+    const b = `[${c.doc} p.${c.page}]\n${c.text}\n`; if (total + b.length > maxChars) return parts.join("\n"); seen.add(k); parts.push(b); total += b.length; }
+  return parts.join("\n"); }
+
+// ---------------- the run
+const median = (v) => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 1; };
+const clamp = (v) => Math.max(1, Math.min(5, Math.round(Number(v) || 3)));
+const spread = (o) => { const v = Object.values(o).map((x) => x.impact); return v.length ? Math.max(...v) - Math.min(...v) : 0; };
+const lines = (iss) => iss.map((i) => `- [${i.id}] ${i.name}: ${i.description} Evidence: ${(i.evidence || []).slice(0, 2).map((e) => `"${e.quote}" (${e.source})`).join(" | ") || "none in the report"}`).join("\n");
+async function ask(prompt, tier){ return S.sample.json(prompt, {modelTier: tier, signal: S.ctl.signal}); }
+async function pool(items, n, fn){ const out = []; let i = 0; await Promise.all(Array.from({length: Math.min(n, items.length)}, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
+
+$("#start").onclick = async () => {
+  err(""); const meta = {company: $("#company").value.trim(), sector: $("#sector").value.trim(), fy: $("#fy").value.trim(), notes: $("#notes").value.trim(),
+    personas: [...S.seated], rounds: S.rounds, at: new Date().toLocaleString()};
+  const preset = PRESETS.find((p) => p.id === S.preset && p.company === meta.company);
+  reset(); S.run = {meta, events: []}; S.ctl = new AbortController(); enable("debate"); show("debate"); $("#stop").hidden = false;
+  try { if (S.beginRun) await S.beginRun(); await pipeline(meta, preset); } catch (e) {
+    const m = e?.code === "cancelled" ? "Stopped." : ["limit","run_cap","key","not_configured","bad_run","busy"].includes(e?.code) ? e.message : e?.code === "not_granted" ? "Claude was not allowed for this page. Reload and allow it to run." :
+      e?.code === "rate_limited" ? "Claude is busy or your usage limit was reached. Wait a minute, then start again: answers already received are reused for 5 minutes." :
+      e?.code === "invalid_json" ? "Claude's answer could not be read. Start again." : "Run failed: " + (e?.message || e);
+    emit({type: "error", message: m});
+  }
+  $("#stop").hidden = true; saveRun(); if (S.refreshQuota) S.refreshQuota();
+};
+$("#stop").onclick = () => S.ctl?.abort();
+
+function emit(ev){ S.run?.events.push(ev); handle(ev); }
+
+async function pipeline(m, preset){
+  const fmt = `Company: ${m.company}\nSector: ${m.sector}\nReporting year: ${m.fy}\nContext: ${m.notes || "none"}`;
+  emit({type: "status", message: "Researcher is reading the report"});
+  const ctx = context(60000);
+  const known = preset ? `\nThe company's own material issues (BRSR Section A Q26), for reference: ${preset.own.join("; ")}.` : "";
+  const res = await ask(`You are an ESG materiality researcher preparing a double materiality assessment for an Indian listed company.
+${fmt}${known}
+Report excerpts, each tagged [doc p.N]:
+<excerpts>
+${ctx}
+</excerpts>
+Tasks:
+1. List the material issues the COMPANY ITSELF reports (BRSR Section A question 26), names exactly as written. Empty list if not found.
+2. Build 12 to 14 candidate issues: every issue the company lists, plus issues that matter for this sector and company that it does NOT list. Merge duplicates.
+3. For each: a short name, one company-specific sentence, the closest BRSR principle (P1-P9), whether the company lists it, and 1-3 quotes copied VERBATIM from the excerpts (max 30 words each) with their [doc p.N] tag as source. Never invent quotes; use an empty list if there is no evidence.
+Reply with only JSON like:
+{"company_listed_issues":[{"name":"...","type":"risk"}],"issues":[{"name":"...","description":"...","brsr_principle":"P6","company_listed":true,"evidence":[{"source":"doc p.12","quote":"..."}]}]}`, "default");
+  const issues = (res.issues || []).slice(0, 16).map((x, n) => ({id: "i" + (n + 1), name: String(x.name || "Issue"), description: String(x.description || ""),
+    brsr_principle: String(x.brsr_principle || ""), company_listed: !!x.company_listed, evidence: (x.evidence || []).slice(0, 3).map((e) => ({source: String(e.source || ""), quote: String(e.quote || "")}))}));
+  if (!issues.length) throw new Error("No issues found. Is the file a BRSR or sustainability report?");
+  const by = Object.fromEntries(issues.map((i) => [i.id, i]));
+  emit({type: "issues", issues, company_listed: res.company_listed_issues || []});
+
+  const latest = Object.fromEntries(issues.map((i) => [i.id, {}])); let ids = issues.map((i) => i.id), challenge = {};
+  for (let r = 1; r <= m.rounds; r++) {
+    if (r > 1) {
+      const contested = Object.keys(latest).filter((k) => spread(latest[k]) >= 2).sort((a, b) => spread(latest[b]) - spread(latest[a])).slice(0, 6);
+      if (!contested.length) { emit({type: "status", message: "Panel broadly agrees. Debate ends early."}); break; }
+      emit({type: "status", message: `Moderator reviews ${contested.length} contested issue(s)`});
+      const mod = await ask(`You moderate a stakeholder panel for a materiality assessment of ${m.company}. For each contested issue, write one neutral challenge under 45 words that names the panelists furthest apart and asks them to answer each other's strongest point.
+${contested.map((k) => `[${k}] ${by[k].name}: ` + Object.entries(latest[k]).map(([p, s]) => `${P[p].name} ${s.impact}/5 (${s.stance})`).join("; ")).join("\n")}
+Reply with only JSON like {"challenges":[{"issue_id":"i3","text":"..."}]}`, "quick");
+      challenge = {}; for (const c of mod.challenges || []) if (by[c.issue_id]) { challenge[c.issue_id] = String(c.text); emit({type: "moderator", round: r, issue_id: c.issue_id, text: String(c.text)}); }
+      ids = contested;
+    }
+    const subset = ids.map((k) => by[k]);
+    emit({type: "status", message: `Round ${r}: ${m.personas.length} stakeholders scoring ${subset.length} issue(s)`});
+    await pool(m.personas, S.hosted ? 2 : 3, async (pid) => {
+      const p = P[pid]; let debate = "";
+      if (r > 1) debate = `\nThis is round ${r}. The panel disagreed on these issues. What others said last round, and the moderator's challenge:\n` + subset.map((i) =>
+        [`[${i.id}] ${i.name}`, `  Moderator: ${challenge[i.id] || ""}`, ...Object.entries(latest[i.id]).filter(([q]) => q !== pid).map(([q, s]) => `  ${P[q].name} (${s.impact}/5): ${s.stance}`),
+         latest[i.id][pid] ? `  You said (${latest[i.id][pid].impact}/5): ${latest[i.id][pid].stance}` : ""].join("\n")).join("\n\n") +
+        "\nRespond to the others directly. Change your score only if an argument convinces you, and say why.";
+      const out = await ask(`You are ${p.brief}. You sit on a stakeholder panel for a double materiality assessment of ${m.company} (${m.sector}).
+Judge IMPACT materiality only: how severe and likely the company's impact on people and the environment is for each issue, from your point of view. Consider scale, scope, irremediability and likelihood, then give an overall impact score from 1 to 5. Speak in first person, plainly. Ground your view in the evidence; if the report is silent on something you care about, say the silence itself is a concern. Keep each stance under 45 words.
+Issues:
+${lines(subset)}
+${debate}
+Reply with only JSON like {"scores":[{"issue_id":"i1","impact":4,"stance":"..."}]} covering every issue above.`, "quick");
+      for (const s of out.scores || []) { if (!ids.includes(s.issue_id)) continue;
+        const prev = latest[s.issue_id][pid]?.impact ?? null, e = {impact: clamp(s.impact), stance: String(s.stance || "")};
+        latest[s.issue_id][pid] = e; emit({type: "turn", round: r, persona: pid, issue_id: s.issue_id, prev, ...e}); }
+    });
+  }
+
+  emit({type: "status", message: "Financial analyst scores money impact"});
+  const fin = await ask(`You are an equity research analyst covering ${m.sector} in India. Judge FINANCIAL materiality for ${m.company}: how much each issue could affect cash flows, cost of capital or access to finance. Weigh magnitude, likelihood and time horizon. Use the evidence; do not invent numbers.
+${fmt}
+Issues:
+${lines(issues)}
+Reply with only JSON like {"scores":[{"issue_id":"i1","financial":4,"type":"risk","horizon":"medium","rationale":"under 40 words"}]} for every issue. type is risk, opportunity or both; horizon is short, medium or long.`, "default");
+  const fb = {}; for (const s of fin.scores || []) if (by[s.issue_id]) fb[s.issue_id] = s;
+  emit({type: "financial", scores: Object.values(fb)});
+
+  const rows = issues.map((i) => { const sc = latest[i.id], imp = Object.keys(sc).length ? median(Object.values(sc).map((x) => x.impact)) : 1;
+    const f = fb[i.id] || {}, fv = clamp(f.financial ?? 1), mat = imp >= T || fv >= T;
+    return {...i, impact: imp, financial: fv, spread: spread(sc), material: mat, status: i.company_listed ? (mat ? "confirmed" : "overstated") : (mat ? "missed" : "not material"),
+      quadrant: imp >= T && fv >= T ? "Double material" : imp >= T ? "Impact material" : fv >= T ? "Financial material" : "Monitor",
+      fin_type: String(f.type || ""), fin_horizon: String(f.horizon || ""), fin_rationale: String(f.rationale || ""),
+      stances: Object.entries(sc).map(([p, s]) => ({persona: p, impact: s.impact, stance: s.stance}))}; });
+  const mat = rows.filter((r) => r.material);
+  if (mat.length) {
+    emit({type: "status", message: "Advisor drafts actions and KPIs"});
+    const adv = await ask(`You advise the sustainability head of ${m.company}. For each material issue below propose one concrete action, one EFFORT KPI managers control (an input or activity measure) and one OUTCOME KPI it should move (a result measure). Under 20 words each. Effort KPIs must plausibly drive the outcome.
+${lines(mat)}
+Reply with only JSON like {"actions":[{"issue_id":"i1","action":"...","effort_kpi":"...","outcome_kpi":"..."}]}`, "default");
+    const a = {}; for (const x of adv.actions || []) a[x.issue_id] = x;
+    rows.forEach((r) => { const x = a[r.id] || {}; r.action = String(x.action || ""); r.effort_kpi = String(x.effort_kpi || ""); r.outcome_kpi = String(x.outcome_kpi || ""); });
+  }
+  rows.sort((a, b) => (b.impact + b.financial) - (a.impact + a.financial));
+  emit({type: "result", result: {issues: rows, company_listed: res.company_listed_issues || [],
+    summary: {material: mat.length, missed: rows.filter((r) => r.status === "missed").length, overstated: rows.filter((r) => r.status === "overstated").length, contested: rows.filter((r) => r.spread >= 2).length}}});
+  emit({type: "status", message: "Assessment complete. Open the matrix."});
+}
+
+// ---------------- rendering
+function reset(){ Object.assign(S, {issues: [], by: {}, thread: {}, latest: {}, fin: {}, result: null, sel: null, follow: true, msel: null});
+  ["#msgs","#log","#queue"].forEach((s) => $(s).innerHTML = ""); $("#fin").innerHTML = '<p class="mut">Scored after the debate.</p>'; $("#dis").hidden = true;
+  $("#it").textContent = "Waiting for the researcher…"; $("#id").textContent = ""; ["matrix","report"].forEach((n) => document.querySelector(`.tab[data-v="${n}"]`).disabled = true); }
+const log = (t) => $("#log").insertAdjacentHTML("afterbegin", `<div>${esc(t)}</div>`);
+function handle(ev){
+  if (ev.type === "status") { $("#stage").textContent = ev.message; log(ev.message); }
+  else if (ev.type === "issues") { S.issues = ev.issues; ev.issues.forEach((i) => { S.by[i.id] = i; S.thread[i.id] = []; S.latest[i.id] = {}; }); log(`Researcher proposed ${ev.issues.length} issues`); queue(); }
+  else if (ev.type === "moderator") { S.thread[ev.issue_id].push({k: "m", ...ev}); focus(ev.issue_id); }
+  else if (ev.type === "turn") { S.thread[ev.issue_id].push({k: "t", ...ev}); S.latest[ev.issue_id][ev.persona] = ev; focus(ev.issue_id); }
+  else if (ev.type === "financial") { ev.scores.forEach((s) => S.fin[s.issue_id] = s); side(); }
+  else if (ev.type === "result") { S.result = ev.result; enable("matrix","report"); matrix(); report(); }
+  else if (ev.type === "error") { err(ev.message); log(ev.message); }
+}
+function focus(id){ if (S.follow) S.sel = id; queue(); if (S.sel === id) thread(); }
+function queue(){ const done = S.issues.filter((i) => Object.keys(S.latest[i.id]).length).length;
+  $("#qc").textContent = `${done} of ${S.issues.length} scored`; $("#qb").style.width = S.issues.length ? 100 * done / S.issues.length + "%" : 0;
+  $("#queue").innerHTML = S.issues.map((i) => { const n = Object.keys(S.latest[i.id]).length;
+    return `<button class="qi ${S.sel===i.id?"on":""}" data-id="${i.id}"><i class="dot ${n?"s":""}"></i><span>${esc(i.name)}</span><small>${n?n+" votes":"queued"}</small></button>`; }).join("");
+  document.querySelectorAll(".qi").forEach((b) => b.onclick = () => { S.follow = false; S.sel = b.dataset.id; queue(); thread(); }); }
+function thread(){ const i = S.by[S.sel]; if (!i) return;
+  $("#it").textContent = i.name; $("#id").textContent = i.description + (i.company_listed ? " · Listed by the company" : " · Not listed by the company");
+  const ev = i.evidence.map((e) => `<div class="ev"><code>${esc(e.source)}</code><span>“${esc(e.quote)}”</span></div>`).join("");
+  $("#msgs").innerHTML = (ev ? `<div class="mod"><b style="font-size:13px">Evidence found by the researcher</b>${ev}</div>` : `<div class="mod mut">No direct evidence in the report.</div>`) +
+    S.thread[i.id].map((t) => t.k === "m" ? `<div class="msg mod"><div class="av" style="background:#14221B" aria-hidden="true">MO</div><div><div class="who"><b>Moderator</b><span class="mut">round ${t.round}</span></div><p>${esc(t.text)}</p></div></div>` :
+      `<div class="msg"><div class="av" style="background:${P[t.persona]?.color||"#666"}" aria-hidden="true">${P[t.persona]?.init||"?"}</div><div style="flex:1"><div class="who"><b>${esc(P[t.persona]?.name||t.persona)}</b><span class="sc">Impact ${t.impact}</span><span class="mut">round ${t.round}${t.prev==null?"":t.prev===t.impact?" · holds":` · ${t.prev} → ${t.impact}`}</span></div><p>${esc(t.stance)}</p></div></div>`).join("");
+  side(); }
+function side(){ const id = S.sel; if (!id) return; const lat = S.latest[id] || {}, v = Object.values(lat).map((t) => t.impact).sort((a, b) => a - b);
+  $("#srows").innerHTML = v.length ? Object.entries(lat).map(([p, t]) => `<div class="srow"><span>${esc(P[p]?.name.split(" ")[0]||p)}</span><div class="cells">${[1,2,3,4,5].map((n) => `<i class="${n<=t.impact?"on":""}"></i>`).join("")}</div><b>${t.impact}</b></div>`).join("") +
+    `<div class="srow" style="border-top:1px solid var(--line2);padding-top:8px"><span>Median</span><div style="flex:1"></div><b style="width:auto;color:var(--imp)">${median(v)}</b></div>` : '<p class="mut">No scores yet for this issue.</p>';
+  const sp = v.length ? v[v.length - 1] - v[0] : 0; $("#dis").hidden = v.length < 2; $("#dis").className = "card" + (sp >= 2 ? " alert" : "");
+  $("#dis").innerHTML = `<h2>Disagreement: ${sp >= 2 ? "high" : "low"}</h2><p class="mut" style="margin:0">Scores range from ${v[0]} to ${v[v.length - 1]}.${sp >= 2 ? " Worth a real stakeholder check." : ""}</p>`;
+  const f = S.fin[id]; if (f) $("#fin").innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><span class="big" style="color:var(--fin)">${clamp(f.financial)}</span><span class="mut">/ 5 · ${esc(f.type)} · ${esc(f.horizon)} term</span></div><p style="margin:6px 0 0">${esc(f.rationale)}</p>`; }
+
+function matrix(){ const R = S.result, pos = (v) => (v - 1) / 4 * 92 + 4;
+  $("#stats").innerHTML = [[R.summary.material,"material","var(--imp)"],[R.summary.missed,"missed by company","var(--fin)"],[R.summary.overstated,"listed but low","var(--mut)"]].map(([n,l,c]) => `<div class="stat"><b style="color:${c}">${n}</b><span class="mut">${l}</span></div>`).join("");
+  document.querySelectorAll(".bub").forEach((b) => b.remove()); const g = {}; R.issues.forEach((r) => (g[r.impact + "|" + r.financial] ||= []).push(r.id));
+  R.issues.forEach((r, n) => { const grp = g[r.impact + "|" + r.financial], k = grp.indexOf(r.id), a = 2 * Math.PI * k / grp.length, rad = grp.length > 1 ? 22 : 0, sz = 26 + Math.min(3, r.evidence.length) * 6;
+    const b = document.createElement("button"); b.className = `bub ${r.company_listed ? "l" : "m"} ${S.msel === r.id ? "sel" : ""}`; b.textContent = n + 1; b.title = r.name; b.setAttribute("aria-label", `${n + 1}. ${r.name}`);
+    Object.assign(b.style, {left: `calc(${pos(r.financial)}% + ${Math.round(Math.cos(a) * rad)}px)`, bottom: `calc(${pos(r.impact)}% + ${Math.round(Math.sin(a) * rad)}px)`, width: sz + "px", height: sz + "px"});
+    b.onclick = () => { S.msel = r.id; matrix(); }; $("#plot").append(b); });
+  const r = R.issues.find((x) => x.id === S.msel) || R.issues[0]; S.msel = r.id; document.querySelectorAll(".bub").forEach((b, k) => b.classList.toggle("sel", R.issues[k].id === r.id));
+  const tag = {missed: "Material, but the company does not list it", overstated: "Listed by the company, scores low", confirmed: "Listed by the company · confirmed", "not material": "Not listed · not material"}[r.status];
+  $("#detail").innerHTML = `<div class="card"><span class="mut">${esc(r.quadrant)} · ${esc(r.brsr_principle)}</span><h2 style="font-size:21px;margin:6px 0 8px">${esc(r.name)}</h2><span class="tag ${r.status==="not material"?"not":r.status}">${tag}</span>
+    <div class="kv"><div style="background:var(--impbg)"><small style="color:var(--imp)">Impact (panel median)</small><b style="color:var(--imp)">${r.impact}</b></div><div style="background:var(--finbg)"><small style="color:var(--fin)">Financial · ${esc(r.fin_type)}</small><b style="color:var(--fin)">${r.financial}</b></div></div>
+    <p style="margin:0">${esc(r.fin_rationale)}</p><p class="mut" style="margin:8px 0 0">Panel spread: ${r.spread} point(s)</p></div>
+    <div class="card"><h2>What the panel said</h2>${r.stances.map((s) => `<div class="ev"><code>${esc(P[s.persona]?.name.split(" ")[0]||s.persona)} ${s.impact}</code><span>${esc(s.stance)}</span></div>`).join("")}</div>
+    <div class="card"><h2>Evidence</h2>${r.evidence.length ? r.evidence.map((e) => `<div class="ev"><code>${esc(e.source)}</code><span>“${esc(e.quote)}”</span></div>`).join("") : '<p class="mut">The report is silent on this issue.</p>'}</div>`;
+  $("#mx-sub").textContent = `${S.run.meta.company} · ${S.run.meta.fy} · click an issue for the panel's scores and evidence.`; }
+
+function report(){ const R = S.result, missed = R.issues.filter((r) => r.status === "missed").map((r) => r.name), over = R.issues.filter((r) => r.status === "overstated").map((r) => r.name);
+  $("#rep-h").textContent = "Evidence pack · " + S.run.meta.company;
+  $("#cards").innerHTML = `<div class="card"><span class="eb" style="color:var(--fin)">Gap vs the company's own list</span><h2 style="margin:6px 0">${missed.length} to add, ${over.length} to review</h2><p class="mut" style="margin:0">${esc(missed.join(", ") || "No material issue missed.")}</p></div>
+    <div class="card"><span class="eb">Contested</span><h2 style="margin:6px 0">${R.summary.contested} need a real-stakeholder check</h2><p class="mut" style="margin:0">The AI panel stayed 2+ points apart on these.</p></div>
+    <div class="card"><span class="eb" style="color:var(--ok)">Audit trail</span><h2 style="margin:6px 0">Every score is traceable</h2><p class="mut" style="margin:0">Each score links to a panel statement and a quoted passage. Run of ${esc(S.run.meta.at)}.</p></div>`;
+  $("#rows").innerHTML = R.issues.filter((r) => r.material).map((r) => `<tr><td>${R.issues.indexOf(r) + 1}</td><td style="font-weight:600">${esc(r.name)}</td><td style="color:var(--imp);font-weight:700">${r.impact}</td><td style="color:var(--fin);font-weight:700">${r.financial}</td>
+    <td>${esc(r.quadrant)}</td><td>${esc(r.brsr_principle)}</td><td><span class="tag ${r.status}">${r.status === "missed" ? "Add" : r.status === "confirmed" ? "Listed" : esc(r.status)}</span></td><td>${esc(r.action)}</td><td>${esc(r.effort_kpi)}</td><td>${esc(r.outcome_kpi)}</td></tr>`).join("");
+  $("#own").innerHTML = (R.company_listed || []).map((c) => `<span class="tag confirmed">${esc(c.name)}${c.type ? " · " + esc(c.type) : ""}</span>`).join("") || '<span class="mut">Not found in the report text.</span>'; }
+
+// ---------------- exports, saved runs, replay
+function csv(){ const h = ["Issue","Impact","Financial","Quadrant","Material","Vs company","BRSR","Spread","Type","Action","Effort KPI","Outcome KPI","Evidence"];
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  return [h.join(","), ...S.result.issues.map((r) => [r.name,r.impact,r.financial,r.quadrant,r.material,r.status,r.brsr_principle,r.spread,r.fin_type,r.action,r.effort_kpi,r.outcome_kpi,r.evidence.map((e) => `${e.quote} (${e.source})`).join(" | ")].map(q).join(","))].join("\n"); }
+const slug = () => S.run.meta.company.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+async function save(filename, data){ if (!S.downloads) { err("Downloads are not available in this view. Use Copy table instead."); return; }
+  try { await S.downloads.save({filename, data}); } catch (e) { /* the viewer declined */ } }
+$("#dlcsv").onclick = () => save(slug() + "-materiality.csv", csv());
+$("#dljson").onclick = () => save(slug() + "-run.json", JSON.stringify(S.run));
+$("#cpy").onclick = async () => { try { await navigator.clipboard.writeText(csv()); $("#cpy").textContent = "Copied"; } catch { $("#cpy").textContent = "Copy blocked"; } setTimeout(() => $("#cpy").textContent = "Copy table", 1500); };
+function store(){ try { return JSON.parse(localStorage.getItem("mc-runs") || "[]"); } catch { return []; } }
+function saveRun(){ if (!S.run?.events.some((e) => e.type === "result")) return; const runs = [S.run, ...store()].slice(0, 5);
+  try { localStorage.setItem("mc-runs", JSON.stringify(runs)); } catch {} savedList(); }
+function savedList(){ const runs = store(); if (!runs.length) return;
+  $("#saved").innerHTML = runs.map((r, k) => `<div class="doc"><b>${esc(r.meta.company)}</b><span class="mut">${esc(r.meta.at)}</span><button class="btn" data-k="${k}" data-a="open">Open</button><button class="btn" data-k="${k}" data-a="replay">Replay</button></div>`).join("");
+  document.querySelectorAll("#saved button").forEach((b) => b.onclick = () => load(store()[+b.dataset.k], b.dataset.a === "replay")); }
+async function load(run, replay){ if (!run?.events) { err("That file is not a saved run."); return; }
+  err(""); reset(); S.run = {meta: run.meta, events: []}; enable("debate"); show("debate"); $("#stop").hidden = true;
+  const wait = {turn: 700, moderator: 1300, issues: 1100, status: 700, financial: 900};
+  for (const ev of run.events) { emit(ev); if (replay) await new Promise((r) => setTimeout(r, wait[ev.type] || 200)); } }
+const MARK = "<!--" + "RUN-->";
+// Standalone export: this page plus the run, opening read-only with every screen navigable
+async function pageSource(){
+  try { const r = await fetch("index.html", {cache: "no-store"}); const t = await r.text(); if (t.includes(MARK)) return t; } catch {}
+  return "<!DOCTYPE html>\n" + SRC.replace(/<head>([\s\S]*?)<\/head>/, (m, h) => "<head>" + h.replace(/<script[\s\S]*?<\/script>/g, "") + "</head>");
+}
+$("#dlhtml").onclick = async () => {
+  const json = JSON.stringify({meta: S.run.meta, events: S.run.events}).replace(/</g, "\\u003c");
+  const html = (await pageSource()).replace(MARK, `<script type="application/json" id="embedded-run">${json}</` + "script>");
+  save(slug() + "-materiality-run.html", html);
+};
+function embedded(){ const el = document.getElementById("embedded-run"); if (!el) return null; try { return JSON.parse(el.textContent); } catch { return null; } }
+$("#imp").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { load(JSON.parse(await f.text()), true); } catch { err("Could not read that file."); } e.target.value = ""; };
+
+const EMB = embedded();
+renderPresets(); renderPersonas(); savedList(); upd();
+if (EMB) {
+  document.querySelector('.tab[data-v="setup"]').hidden = true; $("#dlhtml").hidden = true; $("#dljson").hidden = true; $("#dlcsv").hidden = true;
+  $("#mode").textContent = `Saved run · ${EMB.meta.company} · ${EMB.meta.at}`;
+  load(EMB, false).then(() => show("matrix"));
+}
+// Hosted mode: outside Claude, served over http(s), the page calls this site's own /api, which holds the Gemini key.
+if (!window.claude?.use && !EMB && /^https?:$/.test(location.protocol)) setupHosted();
+else {
+const use = (n) => window.claude?.use ? window.claude.use(n) : Promise.resolve(null);
+use("sample").then((s) => { S.sample = s; if (!s && !EMB) { $("#mode").textContent = "Claude is not available here: open this page in Claude"; $("#mode").className = "pill w"; } upd(); });
+use("downloads").then((d) => { S.downloads = d; if (!d) { $("#dlcsv").hidden = true; $("#dljson").hidden = true; $("#dlhtml").hidden = true; } });
+}
+function setupHosted(){
+  S.hosted = true;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function api(path, body){
+    let r, j = {};
+    try { r = await fetch("/api/" + path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {cache: "no-store"}); }
+    catch { throw {code: "upstream_error", message: "Could not reach the server."}; }
+    try { j = await r.json(); } catch {}
+    if (!r.ok) throw {code: j.code || "upstream_error", message: j.error || ("Server error " + r.status)};
+    return j;
+  }
+  function setQuota(q){ S.quota = q;
+    $("#mode").textContent = !q.configured ? "Hosted · Gemini key not set on the server" : `Hosted · Gemini · ${q.remaining} of ${q.limit} runs left today`;
+    $("#mode").className = "pill" + (q.configured && q.remaining > 0 ? "" : " w"); upd(); }
+  S.refreshQuota = () => api("status").then(setQuota).catch(() => {});
+  S.beginRun = async () => { const j = await api("run", {}); S.runId = j.runId; setQuota(j); };
+  S.sample = {json: async (prompt, opts = {}) => {
+    for (let attempt = 0; ; attempt++) {
+      if (opts.signal?.aborted) throw {code: "cancelled"};
+      try { return (await api("ask", {runId: S.runId, prompt, tier: opts.modelTier || "default"})).data; }
+      catch (e) {
+        if (e.code === "busy" && attempt < 3) { log(`Gemini is busy; retrying in ${20 * (attempt + 1)} s`); await sleep(20000 * (attempt + 1)); continue; }
+        throw e;
+      }
+    }
+  }};
+  S.downloads = {save: async ({filename, data}) => {
+    const type = filename.endsWith(".html") ? "text/html" : filename.endsWith(".csv") ? "text/csv" : "application/json";
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type})); a.download = filename;
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }};
+  $("#mode").textContent = "Hosted · checking today's runs…";
+  api("status").then(setQuota).catch(() => { $("#mode").textContent = "Hosted · server not reachable"; $("#mode").className = "pill w"; });
+  upd();
+}
+}
+</script>
+</body>
+</html>
