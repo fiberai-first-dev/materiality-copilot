@@ -3,6 +3,13 @@
 const crypto = require("crypto");
 
 const KEY = process.env.GEMINI_API_KEY || "";
+// Any OpenAI-compatible provider (aggregators such as OpenRouter, xAI, OpenAI...). Takes priority over Gemini when set.
+const LLM_KEY = process.env.LLM_API_KEY || "";
+const LLM_BASE = (process.env.LLM_BASE_URL || "").replace(/\/$/, "");
+const LLM_MODELS = (process.env.LLM_MODEL || "").split(",").map((m) => m.trim()).filter(Boolean);
+const PROVIDER = LLM_KEY && LLM_BASE && LLM_MODELS.length ? "openai" : KEY ? "gemini" : "none";
+const CONFIGURED = PROVIDER !== "none";
+const MAX_OUT = parseInt(process.env.MAX_OUTPUT_TOKENS || "2500", 10);   // caps each answer's length and cost
 const LIMIT = parseInt(process.env.DAILY_RUN_LIMIT || "3", 10);          // full runs per day for the whole site
 const MAX_CALLS = parseInt(process.env.MAX_CALLS_PER_RUN || "50", 10);    // model calls one run may make
 const MAX_PROMPT = 200000;                                                // characters per call
@@ -41,7 +48,7 @@ const dayKey = () => `mc:runs:${today()}`;
 
 async function status() {
   const used = parseInt((await store.get(dayKey())) || "0", 10);
-  return { configured: !!KEY, used, limit: LIMIT, remaining: Math.max(0, LIMIT - used), day: today(),
+  return { configured: CONFIGURED, provider: PROVIDER, model: PROVIDER === "openai" ? LLM_MODELS[0] : PROVIDER === "gemini" ? MODELS[0] : null, used, limit: LIMIT, remaining: Math.max(0, LIMIT - used), day: today(),
            timezone: TZ, store: REDIS_URL ? "redis" : "memory" };
 }
 
@@ -62,7 +69,7 @@ async function gemini(prompt) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.5, maxOutputTokens: 16384 },
+        generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: MAX_OUT * 3 },
       }),
     });
     const body = await r.json().catch(() => ({}));
@@ -78,7 +85,8 @@ async function gemini(prompt) {
     const cand = body.candidates?.[0];
     const text = (cand?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
     if (!text) { const e = new Error(`Gemini returned no text${cand?.finishReason ? ` (${cand.finishReason})` : ""}.`); e.code = "upstream_error"; throw e; }
-    return { data: parseJSON(text), model };
+    const u = body.usageMetadata || {};
+    return { data: parseJSON(text), model, tokens: (u.promptTokenCount || 0) + (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) };
   }
   const e = new Error(`None of these Gemini models are available: ${MODELS.join(", ")}. Set GEMINI_MODELS. (${lastErr})`);
   e.code = "upstream_error"; throw e;
@@ -101,4 +109,38 @@ function checkRunToken(t) {
   return parts[0];
 }
 
-module.exports = { crypto, KEY, newRunToken, checkRunToken, LIMIT, MAX_CALLS, MAX_PROMPT, store, status, dayKey, fail, gemini };
+// ---- OpenAI-compatible chat completions
+async function openaiCompat(prompt) {
+  let lastErr;
+  for (const model of LLM_MODELS) {
+    let useFormat = true;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const payload = { model, max_tokens: MAX_OUT, temperature: 0.4,
+        messages: [{ role: "system", content: "You return valid JSON only, no prose, no code fences." }, { role: "user", content: prompt }] };
+      if (useFormat) payload.response_format = { type: "json_object" };
+      const r = await fetch(`${LLM_BASE}/chat/completions`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${LLM_KEY}` }, body: JSON.stringify(payload) });
+      const body = await r.json().catch(() => ({}));
+      const msg = (body.error && (body.error.message || body.error)) || body.message || `Provider error ${r.status}`;
+      if (r.status === 400 && useFormat && /response_format|json/i.test(String(msg))) { useFormat = false; continue; } // model lacks JSON mode
+      if (r.status === 404) { lastErr = msg; break; }
+      if (!r.ok) {
+        const e = new Error(String(msg).slice(0, 300));
+        e.code = r.status === 429 || r.status === 503 || r.status === 529 ? "busy" : r.status === 401 || r.status === 403 ? "key" : r.status === 402 ? "credits" : "upstream_error";
+        if (e.code === "key") e.message = `The provider rejected the API key (${String(msg).slice(0, 160)}). Check LLM_API_KEY in Vercel.`;
+        if (e.code === "credits") e.message = `The provider says the account is out of credits (${String(msg).slice(0, 160)}).`;
+        if (e.code === "busy") e.message = "The model provider is busy or rate-limited. Wait a minute and try again.";
+        throw e;
+      }
+      const text = body.choices?.[0]?.message?.content || "";
+      if (!text) { const e = new Error("The model returned no text."); e.code = "upstream_error"; throw e; }
+      const u = body.usage || {};
+      return { data: parseJSON(text), model, tokens: (u.prompt_tokens || 0) + (u.completion_tokens || 0) };
+    }
+  }
+  const e = new Error(`None of these models are available: ${LLM_MODELS.join(", ")}. Check LLM_MODEL. (${lastErr})`);
+  e.code = "upstream_error"; throw e;
+}
+const complete = (prompt) => (PROVIDER === "openai" ? openaiCompat(prompt) : gemini(prompt));
+
+module.exports = { crypto, KEY, CONFIGURED, complete, newRunToken, checkRunToken, LIMIT, MAX_CALLS, MAX_PROMPT, store, status, dayKey, fail, gemini };
