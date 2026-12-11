@@ -84,4 +84,21 @@ async function gemini(prompt) {
   e.code = "upstream_error"; throw e;
 }
 
-module.exports = { crypto, KEY, LIMIT, MAX_CALLS, MAX_PROMPT, store, status, dayKey, fail, gemini };
+// ---- run tokens: signed, so any server instance can check them without shared memory
+const SECRET = crypto.createHash("sha256").update("mc-run|" + (process.env.RUN_SECRET || KEY)).digest();
+const sign = (s) => crypto.createHmac("sha256", SECRET).update(s).digest("base64url");
+function newRunToken(ttlSec = 3 * 3600) {
+  const body = `${crypto.randomUUID()}.${Date.now() + ttlSec * 1000}`;
+  return `${body}.${sign(body)}`;
+}
+function checkRunToken(t) {
+  if (typeof t !== "string") return null;
+  const parts = t.split(".");
+  if (parts.length !== 3) return null;
+  const body = `${parts[0]}.${parts[1]}`, mac = Buffer.from(parts[2]), want = Buffer.from(sign(body));
+  if (mac.length !== want.length || !crypto.timingSafeEqual(mac, want)) return null;
+  if (Date.now() > Number(parts[1])) return null;
+  return parts[0];
+}
+
+module.exports = { crypto, KEY, newRunToken, checkRunToken, LIMIT, MAX_CALLS, MAX_PROMPT, store, status, dayKey, fail, gemini };
