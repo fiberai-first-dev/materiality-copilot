@@ -1,0 +1,9 @@
+{
+  "name": "materiality-copilot-web",
+  "private": true,
+  "description": "Hosted Materiality Copilot: static page + serverless Gemini proxy with a daily run limit",
+  "scripts": {
+    "dev": "node dev-server.js"
+  },
+  "engines": { "node": ">=18" }
+}

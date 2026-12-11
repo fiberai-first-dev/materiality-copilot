@@ -1,0 +1,6 @@
+{
+  "outputDirectory": "public",
+  "functions": {
+    "api/ask.js": { "maxDuration": 60 }
+  }
+}
