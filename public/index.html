@@ -495,7 +495,7 @@ function setupHosted(){
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   async function api(path, body){
     let r, j = {};
-    try { r = await fetch("/api/" + path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {cache: "no-store"}); }
+    try { r = await fetch("/api/ask?a=" + path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {cache: "no-store"}); }
     catch { throw {code: "upstream_error", message: "Could not reach the server."}; }
     try { j = await r.json(); } catch {}
     if (!r.ok) throw {code: j.code || "upstream_error", message: j.error || ("Server error " + r.status)};
