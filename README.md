@@ -3,7 +3,7 @@
 The same tool as the Claude artifact, as a public website. The page is static. Model calls go through a small server function that keeps the Gemini API key secret and limits the whole site to a few runs a day.
 
 ```
-browser (public/index.html)  ->  /api/run, /api/ask (Vercel functions, hold GEMINI_API_KEY)  ->  Gemini
+browser (public/index.html)  ->  /api/ask (one Vercel function, holds the API key)  ->  model provider
                                         |
                                   daily run counter (Upstash Redis, or memory)
 ```
@@ -31,7 +31,11 @@ Every `git push` to `main` redeploys automatically.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `GEMINI_API_KEY` | — | Required. Never put it in the code or the repo. |
+| `LLM_API_KEY` | — | Key for any OpenAI-compatible provider or aggregator. When this and the next two are set, they are used instead of Gemini. |
+| `LLM_BASE_URL` | — | The provider's API address, ending in `/v1` (e.g. `https://openrouter.ai/api/v1`). |
+| `LLM_MODEL` | — | Model ID from the provider's list; a comma-separated list is tried in order. Pick a cheap, fast, non-reasoning model. |
+| `MAX_OUTPUT_TOKENS` | `2500` | Cap on each answer's length (and cost). |
+| `GEMINI_API_KEY` | — | Used only when the three `LLM_` variables are not set. |
 | `DAILY_RUN_LIMIT` | `3` | Full runs allowed per day for the whole site. Raise it while you test, then set it back. |
 | `LIMIT_TIMEZONE` | `Asia/Kolkata` | When "today" resets (midnight in this time zone). |
 | `MAX_CALLS_PER_RUN` | `50` | Model calls one run may make (a normal run makes about 16). |
@@ -59,3 +63,7 @@ Open http://localhost:3000. Needs Node 18+, no packages.
 - **"Gemini rejected the API key"**: create a key at https://aistudio.google.com/apikey and update `GEMINI_API_KEY`.
 - **"Gemini is busy or the free-tier rate limit was hit"**: the page retries a few times on its own; the free tier allows only a few requests a minute. Use 1–2 debate rounds.
 - **A call times out**: Vercel's free plan stops a function after 60 seconds. Use a shorter report or fewer debate rounds.
+
+## Token budget (demo mode)
+
+A run is about 15 model calls and, on a typical BRSR, roughly 25–35k tokens in total: the researcher reads about 22k characters of the report, issues are capped at 8–10, panel statements at 25 words, only the 4 most contested issues go to round 2, and the financial scores and KPIs come from one call. The progress bar shows the token count as the run goes.
