@@ -71,7 +71,7 @@ async function gemini(prompt) {
     if (!r.ok) {
       const e = new Error(msg);
       e.code = r.status === 429 || r.status === 503 ? "busy" : r.status === 400 && /api key/i.test(msg) || r.status === 401 || r.status === 403 ? "key" : "upstream_error";
-      if (e.code === "key") e.message = "Gemini rejected the API key. Check GEMINI_API_KEY in the Vercel project settings.";
+      if (e.code === "key") e.message = `Gemini rejected the API key (Google says: ${msg.slice(0, 200)}). Check GEMINI_API_KEY in the Vercel project settings.`;
       if (e.code === "busy") e.message = "Gemini is busy or the free-tier rate limit was hit. Wait a minute and try again.";
       throw e;
     }
